@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Mini Obby 3D - Modificado</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; }
+    #overlay {
+      position: absolute;
+      top:0; left:0;
+      width:100%; height:100%;
+      background: rgba(0,0,0,0.8);
+      color: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      font-family: Arial, sans-serif;
+      font-size: 24px;
+      z-index: 10;
+    }
+    #info {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      font-size: 18px;
+      text-shadow: 1px 1px 3px #000;
+      display: none;
+    }
+    
+    /* Menu de opções */
+    #menu-btn {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      background: rgba(0,0,0,0.6);
+      color: white;
+      border: 1px solid #fff;
+      border-radius: 5px;
+      padding: 8px 15px;
+      font-family: Arial, sans-serif;
+      cursor: pointer;
+      z-index: 20;
+      transition: background 0.3s;
+    }
+    
+    #menu-btn:hover {
+      background: rgba(0,0,0,0.8);
+    }
+    
+    #options-menu {
+      position: absolute;
+      top: 50px;
+      right: 15px;
+      background: rgba(0,0,0,0.8);
+      border: 1px solid #fff;
+      border-radius: 5px;
+      padding: 15px;
+      font-family: Arial, sans-serif;
+      color: white;
+      z-index: 20;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 150px;
+    }
+    
+    .menu-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    
+    .menu-option input[type="checkbox"] {
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <h1>🏃 Mini Obby 3D</h1>
+    <p>Pressione <b>ENTER</b> para começar</p>
+  </div>
+  <div id="info">Use WASD ou setas para se mover. Espaço para pular.</div>
+  
+  <button id="menu-btn">☰ Menu</button>
+  <div id="options-menu">
+    <label class="menu-option">
+      <input type="checkbox" id="lite-mode"> Modo Lite
+    </label>
+  </div>
+
+  <audio id="bg-music" loop>
+    <source src="https://github.com/sfliick77/M-sica-de-fundo/raw/main/Envici%20November%20-%20Original%20Instrument(MP3_160K).mp3" type="audio/mpeg">
+  </audio>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+
+  <script>
+    // --- Variáveis do jogo ---
+    let gameStarted = false;
+    let gameOver = false;
+    let liteMode = false;
+
+    const overlay = document.getElementById('overlay');
+    const info = document.getElementById('info');
+    const bgMusic = document.getElementById("bg-music");
+    const menuBtn = document.getElementById('menu-btn');
+    const optionsMenu = document.getElementById('options-menu');
+    const liteModeToggle = document.getElementById('lite-mode');
+
+    // Menu toggle
+    menuBtn.addEventListener('click', () => {
+      optionsMenu.style.display = optionsMenu.style.display === 'flex' ? 'none' : 'flex';
+    });
+
+    // Modo Lite
+    liteModeToggle.addEventListener('change', () => {
+      liteMode = liteModeToggle.checked;
+      applyLiteMode();
+    });
+
+    function applyLiteMode() {
+      if (liteMode) {
+        playerMaterial.wireframe = true;
+        platforms.forEach(platform => {
+          platform.material.wireframe = true;
+        });
+        scene.background = null;
+        scene.background = new THREE.Color(0x222222);
+      } else {
+        playerMaterial.wireframe = false;
+        platforms.forEach(platform => {
+          platform.material.wireframe = false;
+        });
+        // Restaurar textura de fundo
+        loader.load(
+          'https://raw.githubusercontent.com/sfliick77/Background-c-u/main/277fba7bc86484d9f6cf37c87ee44de2.jpg',
+          function(texture){ scene.background = texture; }
+        );
+      }
+    }
+
+    // Sistema de teclas melhorado
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      const key = e.key.toLowerCase();
+      keys[key] = true;
+
+      // Começar jogo
+      if(!gameStarted && !gameOver && (key === "enter" || key === " ")){
+        startGame();
+      }
+
+      // Reiniciar
+      if(gameOver && (key === "enter" || key === " ")){
+        restartGame();
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      const key = e.key.toLowerCase();
+      keys[key] = false;
+    });
+
+    // Prevenir comportamento padrão das teclas de direção e espaço
+    window.addEventListener('keydown', e => {
+      if([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+      }
+    });
+
+    // --- Cena e câmera ---
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // --- Fundo ---
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      'https://raw.githubusercontent.com/sfliick77/Background-c-u/main/277fba7bc86484d9f6cf37c87ee44de2.jpg',
+      function(texture){ scene.background = texture; }
+    );
+
+    // --- Luzes ---
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.position.set(5,10,7);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+    // --- Jogador (2% maior) ---
+    const playerGeometry = new THREE.BoxGeometry(1.02, 1.02, 1.02);
+    const playerMaterial = new THREE.MeshStandardMaterial({color: 0xff5555});
+    const player = new THREE.Mesh(playerGeometry, playerMaterial);
+    player.position.set(0,1,0);
+    scene.add(player);
+
+    // --- Plataformas (2% maiores) ---
+    const platforms = [];
+    function createPlatform(x,y,z,width=3.06,depth=3.06,color=0x00ff00){
+      const geo = new THREE.BoxGeometry(width,0.51,depth);
+      const mat = new THREE.MeshStandardMaterial({color: color});
+      const plat = new THREE.Mesh(geo, mat);
+      plat.position.set(x,y,z);
+      scene.add(plat);
+      platforms.push(plat);
+      return plat;
+    }
+
+    // Criar plataformas tipo Obby com cores variando (2% mais distantes)
+    for(let i=0; i<20; i++){
+      const x = (Math.random()*6.12)-3.06;
+      const y = i*1.53;
+      const z = -i*5.1;
+      const color = new THREE.Color(`hsl(${i*18},80%,50%)`).getHex();
+      createPlatform(x,y,z,3.06,3.06,color);
+    }
+
+    // --- Variáveis do jogador ---
+    const velocity = new THREE.Vector3();
+    const gravity = -0.05;
+    const speed = 0.1224; // 2% mais rápido
+    let canJump = false;
+
+    camera.position.set(0,5,10);
+
+    // --- Funções ---
+    function startGame() {
+      gameStarted = true;
+      gameOver = false;
+      overlay.style.display = "none";
+      info.style.display = "block";
+      if(bgMusic.paused){ bgMusic.volume = 0.3; bgMusic.play(); }
+    }
+
+    function restartGame(){
+      gameOver = false;
+      gameStarted = true;
+      overlay.style.display = "none";
+      info.style.display = "block";
+      player.position.set(0,1,0);
+      velocity.set(0,0,0);
+    }
+
+    // Movimento melhorado com vetor normalizado para diagonais
+    function handleMovement() {
+      const moveX = (keys['a'] || keys['arrowleft']) ? -1 : (keys['d'] || keys['arrowright']) ? 1 : 0;
+      const moveZ = (keys['w'] || keys['arrowup']) ? -1 : (keys['s'] || keys['arrowdown']) ? 1 : 0;
+      
+      // Normalizar para movimento diagonal consistente
+      if (moveX !== 0 && moveZ !== 0) {
+        player.position.x += moveX * speed * 0.707; // cos(45°) = 0.707
+        player.position.z += moveZ * speed * 0.707; // sin(45°) = 0.707
+      } else {
+        player.position.x += moveX * speed;
+        player.position.z += moveZ * speed;
+      }
+    }
+
+    // --- Loop principal ---
+    function animate(){
+      requestAnimationFrame(animate);
+      if(gameStarted && !gameOver){
+        // Movimento horizontal melhorado
+        handleMovement();
+
+        // Gravidade
+        velocity.y += gravity;
+        player.position.y += velocity.y;
+
+        // Colisão com plataformas
+        canJump = false;
+        platforms.forEach(p=>{
+          const px = p.position.x, py = p.position.y, pz = p.position.z;
+          const platformHalfWidth = p.geometry.parameters.width / 2;
+          const platformHalfDepth = p.geometry.parameters.depth / 2;
+          
+          if(player.position.x > px-platformHalfWidth && player.position.x < px+platformHalfWidth &&
+             player.position.z > pz-platformHalfDepth && player.position.z < pz+platformHalfDepth &&
+             player.position.y > py && player.position.y < py+0.5){
+            player.position.y = py + 1;
+            velocity.y = 0;
+            canJump = true;
+          }
+        });
+
+        // Verificar queda → Game Over
+        if(player.position.y < -2){
+          gameOver = true;
+          gameStarted = false;
+          overlay.style.display = "flex";
+          overlay.innerHTML = `<h1>💀 Game Over!</h1><p>Pressione <b>ENTER</b> ou <b>ESPAÇO</b> para reiniciar</p>`;
+        }
+
+        // Pular (espaço ou seta para cima)
+        if((keys[' '] || keys['arrowup']) && canJump){
+          velocity.y = 0.8;
+        }
+
+        // Câmera seguindo jogador
+        camera.position.x = player.position.x;
+        camera.position.z = player.position.z + 10;
+        camera.position.y = player.position.y + 5;
+        camera.lookAt(player.position);
+      }
+
+      renderer.render(scene,camera);
+    }
+    animate();
+
+    // Ajustar tamanho ao redimensionar janela
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
